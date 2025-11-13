@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Psychologische Abteilung - Dokumente & Hilfsmittel</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background-color: #f4f6f7;
+    color: #2c3e50;
+    margin: 0;
+    padding: 20px;
+}
+h1 { text-align: center; margin-bottom: 20px; }
+.table-container {
+    overflow-x: auto;
+    border: 1px solid #d0d7de;
+    border-radius: 6px;
+    background-color: #ffffff;
+    margin-bottom: 25px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+}
+.category {
+    background-color: #34495e;
+    color: #ecf0f1;
+    padding: 10px 14px;
+    font-weight: bold;
+    border-radius: 6px 6px 0 0;
+    position: relative;
+}
+.category small {
+    display: block;
+    color: #d0d7de;
+    font-weight: normal;
+    margin-top: 4px;
+}
+.category button {
+    background: transparent;
+    border: none;
+    color: #ecf0f1;
+    cursor: pointer;
+    float: right;
+    margin-left: 5px;
+    font-size: 14px;
+}
+.category button:hover { color: #f1c40f; }
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+th {
+    background-color: #2c3e50;
+    color: #ecf0f1;
+    padding: 10px;
+    text-align: left;
+    font-weight: normal;
+}
+td {
+    padding: 10px;
+    border-bottom: 1px solid #ecf0f1;
+}
+tbody tr:nth-child(even) { background-color: #f8f9fa; }
+tbody tr:hover { background-color: #eef2f3; }
+td button {
+    padding: 4px 8px;
+    margin: 2px;
+    font-size: 12px;
+    border-radius: 4px;
+    border: 1px solid #7f8c8d;
+    background-color: #bdc3c7;
+    color: #2c3e50;
+    cursor: pointer;
+}
+td button:hover { background-color: #95a5a6; }
+#back-btn, #add-btn, #add-category-btn {
+    margin-bottom: 10px;
+    padding: 6px 12px;
+    border-radius: 4px;
+    border: 1px solid #7f8c8d;
+    background-color: #bdc3c7;
+    cursor: pointer;
+}
+#back-btn:hover, #add-btn:hover, #add-category-btn:hover { background-color: #95a5a6; }
+</style>
+</head>
+<body>
+
+<h1>Psychologische Abteilung - Dokumente & Hilfsmittel</h1>
+
+<button id="back-btn" onclick="window.location.href='vmc-dashboard.html'">Zurück</button>
+<button id="add-category-btn" onclick="addCategory()">Neue Kategorie</button>
+<button id="add-btn" onclick="addDocument()">Neues Dokument</button>
+
+<div id="categories-container"></div>
+
+<script>
+let categories = [
+    {
+        name: "Formulare",
+        description: "Wichtige Anträge & Patientenunterlagen.",
+        documents: [
+            { name: "Psychologisches Begutachtungsformular", description: "Formular für psychologische Gutachten", link: "docs/begutachtung.pdf" }
+        ]
+    },
+    {
+        name: "Checklisten",
+        description: "Hilfreiche interne Checklisten und Prüfunterlagen.",
+        documents: [
+            { name: "Checkliste Waffenschein", description: "Prüfpunkte für Waffenschein-Eignung", link: "docs/waffenschein_checkliste.pdf" }
+        ]
+    }
+];
+
+// Laden
+function loadCategories() {
+    const container = document.getElementById("categories-container");
+    container.innerHTML = "";
+
+    categories.forEach((cat, catIndex) => {
+        const categoryDiv = document.createElement("div");
+        categoryDiv.className = "category-section";
+
+        categoryDiv.innerHTML = `
+            <div class="category">
+                ${cat.name}
+                <small>${cat.description}</small>
+                <button onclick="deleteCategory(${catIndex})">🗑️</button>
+                <button onclick="editCategory(${catIndex})">✏️</button>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Beschreibung</th>
+                            <th>Link / Download</th>
+                            <th>Aktionen</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cat-${catIndex}-tbody"></tbody>
+                </table>
+            </div>
+        `;
+        container.appendChild(categoryDiv);
+
+        const tbody = document.getElementById(`cat-${catIndex}-tbody`);
+        cat.documents.forEach((doc, docIndex) => {
+            const row = document.createElement("tr");
+            row.innerHTML = `
+                <td>${doc.name}</td>
+                <td>${doc.description}</td>
+                <td><a href="${doc.link}" target="_blank">Öffnen</a></td>
+                <td>
+                    <button onclick="moveDocumentUp(${catIndex}, ${docIndex})">⬆️</button>
+                    <button onclick="moveDocumentDown(${catIndex}, ${docIndex})">⬇️</button>
+                    <button onclick="editDocument(${catIndex}, ${docIndex})">Bearbeiten</button>
+                    <button onclick="deleteDocument(${catIndex}, ${docIndex})">Löschen</button>
+                </td>
+            `;
+            tbody.appendChild(row);
+        });
+    });
+}
+
+// Kategorie hinzufügen
+function addCategory() {
+    let name = prompt("Name der Kategorie:");
+    if(!name) return;
+    let description = prompt("Beschreibung der Kategorie:") || "";
+    categories.push({ name, description, documents: [] });
+    loadCategories();
+}
+
+// Kategorie bearbeiten
+function editCategory(index) {
+    let cat = categories[index];
+    let newName = prompt("Neuer Kategoriename:", cat.name);
+    let newDesc = prompt("Neue Beschreibung:", cat.description);
+    if(!newName) return;
+    categories[index].name = newName;
+    categories[index].description = newDesc;
+    loadCategories();
+}
+
+// Kategorie löschen
+function deleteCategory(index) {
+    if(confirm("Diese Kategorie und alle Dokumente löschen?")) {
+        categories.splice(index, 1);
+        loadCategories();
+    }
+}
+
+// Dokument hinzufügen
+function addDocument() {
+    if(categories.length === 0) return alert("Erstelle zuerst eine Kategorie!");
+    let catIndex = prompt("In welche Kategorie? (0-" + (categories.length - 1) + ")");
+    if(catIndex === null || isNaN(catIndex) || catIndex < 0 || catIndex >= categories.length) return;
+    let name = prompt("Name des Dokuments:");
+    if(!name) return;
+    let description = prompt("Beschreibung:");
+    let link = prompt("Link oder Pfad:");
+    categories[catIndex].documents.push({ name, description, link });
+    loadCategories();
+}
+
+// Dokument bearbeiten
+function editDocument(catIndex, docIndex) {
+    let doc = categories[catIndex].documents[docIndex];
+    let newName = prompt("Neuer Name:", doc.name);
+    let newDesc = prompt("Neue Beschreibung:", doc.description);
+    let newLink = prompt("Neuer Link:", doc.link);
+    if(!newName) return;
+    categories[catIndex].documents[docIndex] = { name: newName, description: newDesc, link: newLink };
+    loadCategories();
+}
+
+// Dokument löschen
+function deleteDocument(catIndex, docIndex) {
+    if(confirm("Dokument löschen?")) {
+        categories[catIndex].documents.splice(docIndex, 1);
+        loadCategories();
+    }
+}
+
+// Sortieren
+function moveDocumentUp(catIndex, docIndex) {
+    if(docIndex <= 0) return;
+    const docs = categories[catIndex].documents;
+    [docs[docIndex - 1], docs[docIndex]] = [docs[docIndex], docs[docIndex - 1]];
+    loadCategories();
+}
+
+function moveDocumentDown(catIndex, docIndex) {
+    const docs = categories[catIndex].documents;
+    if(docIndex >= docs.length - 1) return;
+    [docs[docIndex + 1], docs[docIndex]] = [docs[docIndex], docs[docIndex + 1]];
+    loadCategories();
+}
+
+window.onload = loadCategories;
+</script>
+
+</body>
+</html>

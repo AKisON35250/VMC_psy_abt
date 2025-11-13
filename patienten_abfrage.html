@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Patientenakten Übersicht</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background-color: #f4f6f7;
+    color: #2c3e50;
+    margin: 0;
+    padding: 20px;
+}
+h1 { text-align: center; margin-bottom: 20px; }
+button {
+    margin-bottom: 10px;
+    padding: 6px 12px;
+    border-radius: 4px;
+    border: 1px solid #7f8c8d;
+    background-color: #bdc3c7;
+    cursor: pointer;
+}
+button:hover { background-color: #95a5a6; }
+input[type="text"] {
+    padding: 6px;
+    width: 200px;
+    margin-bottom: 10px;
+    border-radius: 4px;
+    border: 1px solid #7f8c8d;
+}
+.table-container {
+    overflow-x: auto;
+    border: 1px solid #bdc3c7;
+    border-radius: 6px;
+    background-color: #ffffff;
+}
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+th {
+    background-color: #34495e;
+    color: #ecf0f1;
+    padding: 10px;
+    text-align: left;
+}
+td {
+    padding: 10px;
+    border-bottom: 1px solid #bdc3c7;
+}
+tbody tr:nth-child(even) { background-color: #ecf0f1; }
+tbody tr:hover { background-color: #d0d7de; }
+td button {
+    padding: 4px 8px;
+    margin-left: 5px;
+    font-size: 12px;
+    border-radius: 4px;
+    border: 1px solid #7f8c8d;
+    background-color: #bdc3c7;
+    color: #2c3e50;
+    cursor: pointer;
+}
+td button:hover { background-color: #95a5a6; }
+</style>
+</head>
+<body>
+
+<h1>Patientenakten Übersicht</h1>
+
+<button id="back-btn" onclick="window.location.href='vmc-dashboard.html'">Zurück</button>
+<button onclick="window.location.href='patienten_akte_layout.html'">Neue Akte</button>
+<input type="text" id="search" placeholder="Patientenname suchen..." onkeyup="filterPatients()">
+
+<div class="table-container">
+    <table id="patient-table">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Geburtsdatum</th>
+                <th>Telefon</th>
+                <th>Diagnose</th>
+                <th>Berichte</th>
+                <th>Behandlung</th>
+                <th>Aktionen</th>
+            </tr>
+        </thead>
+        <tbody>
+            <!-- Patienten werden hier eingefügt -->
+        </tbody>
+    </table>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+let db;
+const request = indexedDB.open("PatientenDB", 1);
+
+request.onupgradeneeded = e => {
+    db = e.target.result;
+    if(!db.objectStoreNames.contains("patients")) {
+        db.createObjectStore("patients", { keyPath: "id", autoIncrement: true });
+    }
+};
+
+request.onsuccess = e => {
+    db = e.target.result;
+    loadPatients();
+};
+
+// Lade und zeige Patienten in Tabelle
+function loadPatients() {
+    const tbody = document.querySelector("#patient-table tbody");
+    tbody.innerHTML = "";
+    const tx = db.transaction("patients", "readonly");
+    const store = tx.objectStore("patients");
+    store.getAll().onsuccess = e => {
+        const patients = e.target.result || [];
+        patients.forEach(p => {
+            const row = document.createElement("tr");
+            row.innerHTML = `
+                <td>${p.name || ""}</td>
+                <td>${p.birthday || ""}</td>
+                <td>${p.phone || ""}</td>
+                <td>${p.diagnose || ""}</td>
+                <td>${p.berichte || ""}</td>
+                <td>${p.behandlung || ""}</td>
+                <td>
+                    <button onclick="editPatient(${p.id})">Bearbeiten</button>
+                    <button onclick="deletePatient(${p.id})">Löschen</button>
+                    <button onclick="openPDFInfo(${p.id})">PDF</button>
+                </td>
+            `;
+            tbody.appendChild(row);
+        });
+    };
+}
+
+// Bearbeiten
+function editPatient(id) {
+    window.location.href = `patienten_akte_layout.html?id=${id}`;
+}
+
+// Löschen
+function deletePatient(id) {
+    if(confirm("Willst du diese Akte wirklich löschen?")) {
+        const tx = db.transaction("patients", "readwrite");
+        const store = tx.objectStore("patients");
+        store.delete(id).onsuccess = loadPatients;
+    }
+}
+
+// Filter
+function filterPatients() {
+    const filter = document.getElementById('search').value.toLowerCase();
+    const rows = document.querySelectorAll("#patient-table tbody tr");
+    rows.forEach(row => {
+        const nameCell = (row.cells[0] && row.cells[0].innerText || "").toLowerCase();
+        row.style.display = nameCell.includes(filter) ? "" : "none";
+    });
+}
+
+// --- Popup für Name & Dienstnummer ---
+function openPDFInfo(patientId) {
+    if (document.getElementById("pdf-popup")) return; // falls schon offen
+
+    const popup = document.createElement("div");
+    popup.id = "pdf-popup";
+    popup.style.position = "fixed";
+    popup.style.top = "50%";
+    popup.style.left = "50%";
+    popup.style.transform = "translate(-50%, -50%)";
+    popup.style.background = "#fff";
+    popup.style.padding = "20px";
+    popup.style.borderRadius = "10px";
+    popup.style.boxShadow = "0 0 20px rgba(0,0,0,0.2)";
+    popup.style.zIndex = "1000";
+    popup.style.textAlign = "center";
+
+    popup.innerHTML = `
+        <h3>PDF-Erstellung</h3>
+        <p>Bitte Name & Dienstnummer eingeben:</p>
+        <input id="officer-name" type="text" placeholder="Name" style="margin-bottom:8px; padding:5px; width:90%;"><br>
+        <input id="officer-id" type="text" placeholder="Dienstnummer" style="margin-bottom:10px; padding:5px; width:90%;"><br>
+        <button id="create-pdf" style="padding:6px 15px; background:#34495e; color:#fff; border:none; border-radius:6px; cursor:pointer;">Erstellen</button>
+        <button id="cancel-pdf" style="padding:6px 15px; margin-left:8px; background:#ccc; border:none; border-radius:6px; cursor:pointer;">Abbrechen</button>
+    `;
+    document.body.appendChild(popup);
+
+    document.getElementById("create-pdf").addEventListener("click", () => confirmPDF(patientId));
+    document.getElementById("cancel-pdf").addEventListener("click", closePDFPopup);
+}
+
+function closePDFPopup() {
+    const popup = document.getElementById("pdf-popup");
+    if (popup) popup.remove();
+}
+
+// --- PDF-Erstellung mit Unterschrift/Info ---
+function confirmPDF(patientId) {
+    const name = document.getElementById("officer-name").value.trim();
+    const dienstnummer = document.getElementById("officer-id").value.trim();
+
+    if (!name || !dienstnummer) {
+        alert("Bitte Name und Dienstnummer angeben!");
+        return;
+    }
+
+    closePDFPopup();
+
+    const tx = db.transaction("patients", "readonly");
+    const store = tx.objectStore("patients");
+    store.get(patientId).onsuccess = e => {
+        const p = e.target.result;
+        if (!p) return alert("Fehler: Patientendaten nicht gefunden!");
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({
+            orientation: "p",
+            unit: "mm",
+            format: "a4"
+        });
+
+        const margin = 10;
+        let y = 20;
+        const lineHeight = 7;
+        const maxWidth = 190;
+
+        // Kopfzeile
+        doc.setFont("Helvetica", "bold");
+        doc.setFontSize(18);
+        doc.text("Vespucci Medical Center", 105, 15, { align: "center" });
+
+        doc.setFont("Helvetica", "normal");
+        doc.setFontSize(12);
+
+        const fields = [
+            `Name: ${p.name || ""}`,
+            `Geburtsdatum: ${p.birthday || ""}`,
+            `Telefonnummer: ${p.phone || ""}`,
+            ``,
+            `Diagnose:`,
+            `${p.diagnose || ""}`,
+            ``,
+            `Berichte:`,
+            `${p.berichte || ""}`,
+            ``,
+            `Behandlung:`,
+            `${p.behandlung || ""}`
+        ];
+
+        fields.forEach(text => {
+            const split = doc.splitTextToSize(text, maxWidth);
+            split.forEach(line => {
+                if (y > 280) {
+                    doc.addPage();
+                    y = 20;
+                }
+                doc.text(line, margin, y);
+                y += lineHeight;
+            });
+        });
+
+        // Fußzeile mit Datum + Name + Dienstnummer
+        const datum = new Date().toLocaleString();
+        doc.setFontSize(10);
+        doc.text(`Erstellt am ${datum} von ${name} (${dienstnummer})`, margin, 285);
+
+        doc.save(`${(p.name || "patient").replace(/\s+/g, "_")}_Patientenakte.pdf`);
+    };
+}
+
+// PDF-Download (funktioniert auch mit längeren Texten)
+function downloadPDF(id) {
+    const tx = db.transaction("patients", "readonly");
+    const store = tx.objectStore("patients");
+    store.get(id).onsuccess = e => {
+        const p = e.target.result;
+        if (!p) return alert("Fehler: Patientendaten nicht gefunden!");
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({
+            orientation: "p",
+            unit: "mm",
+            format: "a4"
+        });
+
+        const margin = 10;
+        let y = 20;
+        const lineHeight = 7;
+        const maxWidth = 190;
+
+        doc.setFont("Helvetica", "bold");
+        doc.setFontSize(18);
+        doc.text("Vespucci Medical Center", 105, 15, { align: "center" });
+
+        doc.setFont("Helvetica", "normal");
+        doc.setFontSize(12);
+
+        const fields = [
+            `Name: ${p.name || ""}`,
+            `Geburtsdatum: ${p.birthday || ""}`,
+            `Telefonnummer: ${p.phone || ""}`,
+            ``,
+            `Diagnose:`,
+            `${p.diagnose || ""}`,
+            ``,
+            `Berichte:`,
+            `${p.berichte || ""}`,
+            ``,
+            `Behandlung:`,
+            `${p.behandlung || ""}`
+        ];
+
+        fields.forEach(text => {
+            const split = doc.splitTextToSize(text, maxWidth);
+            split.forEach(line => {
+                if (y > 280) {
+                    doc.addPage();
+                    y = 20;
+                }
+                doc.text(line, margin, y);
+                y += lineHeight;
+            });
+        });
+
+        y += 10;
+        doc.setFontSize(10);
+        doc.text(`Erstellt am ${new Date().toLocaleString()}`, margin, y);
+
+        doc.save(`${(p.name || "patient").replace(/\s+/g, "_")}_Patientenakte.pdf`);
+    };
+}
+</script>
+
+</body>
+</html>

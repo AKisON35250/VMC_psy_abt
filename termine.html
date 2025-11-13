@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Termine eintragen</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background-color: #f4f6f7;
+    color: #2c3e50;
+    margin: 0;
+    padding: 20px;
+}
+h1 { text-align: center; margin-bottom: 20px; }
+input, select {
+    padding: 8px;
+    margin-bottom: 10px;
+    font-size: 14px;
+    border: 1px solid #7f8c8d;
+    border-radius: 4px;
+    width: 100%;
+}
+button {
+    padding: 8px 12px;
+    font-size: 14px;
+    border-radius: 4px;
+    border: none;
+    background-color: #34495e;
+    color: #ecf0f1;
+    cursor: pointer;
+}
+button:hover { background-color: #2c3e50; }
+.table-container {
+    overflow-x: auto;
+    max-height: 60vh;
+    border: 1px solid #bdc3c7;
+    border-radius: 6px;
+    background-color: #ffffff;
+    margin-top: 20px;
+}
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+th, td {
+    padding: 10px;
+    border-bottom: 1px solid #bdc3c7;
+}
+tbody tr:nth-child(even) { background-color: #ecf0f1; }
+td button {
+    padding: 4px 8px;
+    font-size: 12px;
+    border-radius: 4px;
+    border: none;
+    background-color: #c0392b;
+    color: #fff;
+    cursor: pointer;
+}
+td button:hover { background-color: #e74c3c; }
+</style>
+</head>
+<body>
+
+<h1>Termine eintragen</h1>
+
+<button id="back-btn" onclick="window.location.href='vmc-dashboard.html'">Zurück</button>
+
+<div>
+    <input type="text" id="appointment-name" placeholder="Name">
+    <input type="date" id="appointment-date">
+    <input type="time" id="appointment-time">
+    <select id="appointment-type">
+        <option value="Waffenlizenz">Waffenlizenz</option>
+        <option value="Anwalt-Lizenz">Anwalt-Lizenz</option>
+        <option value="Patient">Patient</option>
+    </select>
+    <button onclick="addAppointment()">Termin speichern</button>
+</div>
+
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Datum</th>
+                <th>Uhrzeit</th>
+                <th>Typ</th>
+                <th>Aktionen</th>
+            </tr>
+        </thead>
+        <tbody id="appointments-list">
+            <!-- Termine erscheinen hier -->
+        </tbody>
+    </table>
+</div>
+
+<script>
+// --- IndexedDB Setup ---
+let dbAppointments;
+let requestAppointments = indexedDB.open("VMC_Appointments_DB", 1);
+
+requestAppointments.onupgradeneeded = function(e){
+    let db = e.target.result;
+    if(!db.objectStoreNames.contains("appointments")){
+        let store = db.createObjectStore("appointments", { keyPath: "id", autoIncrement: true });
+        store.createIndex("date", "date", { unique: false });
+    }
+};
+
+requestAppointments.onsuccess = function(e){
+    dbAppointments = e.target.result;
+    loadAppointments();
+};
+
+// --- Termin eintragen ---
+function addAppointment(){
+    const name = document.getElementById("appointment-name").value.trim();
+    const date = document.getElementById("appointment-date").value;
+    const time = document.getElementById("appointment-time").value;
+    const type = document.getElementById("appointment-type").value;
+
+    if(!name || !date || !time){
+        alert("Bitte alle Felder ausfüllen!");
+        return;
+    }
+
+    let tx = dbAppointments.transaction("appointments", "readwrite");
+    let store = tx.objectStore("appointments");
+    store.add({name, date, time, type});
+
+    tx.oncomplete = function(){
+        document.getElementById("appointment-name").value = "";
+        document.getElementById("appointment-date").value = "";
+        document.getElementById("appointment-time").value = "";
+        document.getElementById("appointment-type").value = "Waffenlizenz";
+        loadAppointments();
+        console.log("Termin gespeichert!");
+    }
+}
+
+// --- Termine laden und anzeigen ---
+function loadAppointments(){
+    const tbody = document.getElementById("appointments-list");
+    tbody.innerHTML = "";
+
+    let tx = dbAppointments.transaction("appointments", "readonly");
+    let store = tx.objectStore("appointments");
+
+    store.openCursor().onsuccess = function(e){
+        let cursor = e.target.result;
+        if(cursor){
+            const app = cursor.value;
+            const tr = document.createElement("tr");
+
+            tr.innerHTML = `
+                <td>${app.name}</td>
+                <td>${app.date}</td>
+                <td>${app.time}</td>
+                <td>${app.type}</td>
+                <td><button onclick="deleteAppointment(${app.id})">Löschen</button></td>
+            `;
+
+            tbody.appendChild(tr);
+            cursor.continue();
+        }
+    }
+}
+
+// --- Termin löschen ---
+function deleteAppointment(id){
+    let tx = dbAppointments.transaction("appointments", "readwrite");
+    let store = tx.objectStore("appointments");
+    store.delete(id);
+
+    tx.oncomplete = function(){
+        loadAppointments();
+        console.log("Termin gelöscht: " + id);
+    }
+}
+</script>
+
+</body>
+</html>
